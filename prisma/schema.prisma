@@ -494,6 +494,7 @@ model Desembolso {
   categoria         String
   valor             Decimal   @db.Decimal(10, 2)
   data              DateTime?
+  local             String?   // onde foi comprado (loja/fornecedor)
   funcionarioRefId  String?
 
   obra           Obra         @relation(fields: [obraId], references: [id], onDelete: Cascade)

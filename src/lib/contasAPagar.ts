@@ -75,6 +75,7 @@ export async function calcularContasAPagar(ano: number, mes: number, descontaAlm
       saida: p.saida,
     })),
     custos: custos.map((c) => ({
+      id: c.id,
       obraId: c.obraId,
       categoria: c.categoria,
       tipo: c.tipo,
@@ -85,7 +86,7 @@ export async function calcularContasAPagar(ano: number, mes: number, descontaAlm
     })),
     desembolsos: desembolsos.flatMap((d) =>
       d.data
-        ? [{ obraId: d.obraId, pessoa: d.pessoa, item: d.item, categoria: d.categoria, valor: Number(d.valor), data: iso(d.data) }]
+        ? [{ id: d.id, local: d.local, obraId: d.obraId, pessoa: d.pessoa, item: d.item, categoria: d.categoria, valor: Number(d.valor), data: iso(d.data) }]
         : []
     ),
     primeiroPontoFixo,

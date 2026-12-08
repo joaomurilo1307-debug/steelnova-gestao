@@ -20,6 +20,13 @@ const OBRAS_NOVAS = [
 const FUNCIONARIOS = ["Ivo", "Mica", "Pablo", "Fernando"];
 
 async function main() {
+  // Trava (08/12/2026): este script devolvia obras e valores ao estado de 29/09 a cada subida do container,
+  // desfazendo ajustes feitos pelo sistema. Agora só roda quando SYNC_EMPRESA=forcar.
+  if (process.env.SYNC_EMPRESA !== "forcar") {
+    console.log("[sync] ignorado: o estado da empresa não é mais forçado a cada deploy (SYNC_EMPRESA=forcar para rodar).");
+    return;
+  }
+
   const hoje = new Date();
 
   // 1) Remover a obra do hospital (HNSD / Irmandade N.S. das Dores) — "nem existiu"

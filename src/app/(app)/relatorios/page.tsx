@@ -3,15 +3,21 @@
 import { useState } from "react";
 import TopBar from "@/components/TopBar";
 import ContasAPagarView from "@/components/relatorios/ContasAPagarView";
+import NotasComprasView from "@/components/relatorios/NotasComprasView";
+import CaixaPrevisaoView from "@/components/relatorios/CaixaPrevisaoView";
 
-const ABAS = [{ key: "contas-a-pagar", label: "Contas a pagar" }];
+const ABAS = [
+  { key: "contas-a-pagar", label: "Contas a pagar" },
+  { key: "notas", label: "Notas e compras" },
+  { key: "caixa", label: "Caixa e previsão" },
+];
 
 export default function RelatoriosPage() {
   const [aba, setAba] = useState("contas-a-pagar");
 
   return (
     <div>
-      <TopBar title="Relatórios" subtitle="Custos do mês por obra: diárias, contratos e compras" />
+      <TopBar title="Relatórios" subtitle="Custos do mês por obra, notas de compras e caixa" />
 
       <div className="flex gap-1 overflow-x-auto border-b border-ink-800 px-8">
         {ABAS.map((a) => (
@@ -27,7 +33,11 @@ export default function RelatoriosPage() {
         ))}
       </div>
 
-      <div className="p-8">{aba === "contas-a-pagar" && <ContasAPagarView />}</div>
+      <div className="p-8">
+        {aba === "contas-a-pagar" && <ContasAPagarView />}
+        {aba === "notas" && <NotasComprasView />}
+        {aba === "caixa" && <CaixaPrevisaoView />}
+      </div>
     </div>
   );
 }

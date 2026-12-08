@@ -1,0 +1,34 @@
+name: Verificar branch (so teste e build, sem publicar imagem)
+
+on:
+  push:
+    branches-ignore: [main]
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencias (igual ao Dockerfile)
+        run: npm install --no-audit --no-fund
+
+      - name: Gerar o cliente do Prisma
+        run: npx prisma generate
+
+      - name: Teste do calculo de Contas a pagar
+        run: npx tsx scripts/testar-contas-a-pagar.ts
+
+      - name: Teste do calculo de Caixa e previsao e das datas
+        run: npx tsx scripts/testar-caixa-previsao.ts
+
+      - name: Conferir tipos (informativo)
+        continue-on-error: true
+        run: npx tsc --noEmit -p .
+
+      - name: Build do Next (mesmo comando da imagem)
+        run: npm run build
