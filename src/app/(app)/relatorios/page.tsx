@@ -5,11 +5,15 @@ import TopBar from "@/components/TopBar";
 import ContasAPagarView from "@/components/relatorios/ContasAPagarView";
 import NotasComprasView from "@/components/relatorios/NotasComprasView";
 import CaixaPrevisaoView from "@/components/relatorios/CaixaPrevisaoView";
+import ControleCaixaView from "@/components/relatorios/ControleCaixaView";
+import ResultadoObrasView from "@/components/relatorios/ResultadoObrasView";
 
 const ABAS = [
   { key: "contas-a-pagar", label: "Contas a pagar" },
   { key: "notas", label: "Notas e compras" },
   { key: "caixa", label: "Caixa e previsão" },
+  { key: "controle-caixa", label: "Controle de caixa" },
+  { key: "resultado-obras", label: "Custos e receita por obra" },
 ];
 
 export default function RelatoriosPage() {
@@ -17,7 +21,7 @@ export default function RelatoriosPage() {
 
   return (
     <div>
-      <TopBar title="Relatórios" subtitle="Custos do mês por obra, notas de compras e caixa" />
+      <TopBar title="Relatórios" subtitle="Custos por obra, notas de compras, caixa e resultado" />
 
       <div className="flex gap-1 overflow-x-auto border-b border-ink-800 px-8">
         {ABAS.map((a) => (
@@ -37,6 +41,8 @@ export default function RelatoriosPage() {
         {aba === "contas-a-pagar" && <ContasAPagarView />}
         {aba === "notas" && <NotasComprasView />}
         {aba === "caixa" && <CaixaPrevisaoView />}
+        {aba === "controle-caixa" && <ControleCaixaView />}
+        {aba === "resultado-obras" && <ResultadoObrasView />}
       </div>
     </div>
   );
