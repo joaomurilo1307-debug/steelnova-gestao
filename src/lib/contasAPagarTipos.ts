@@ -22,6 +22,9 @@ export type ItemConta = {
   valor: number;
   previsto?: boolean; // lançado só como previsto (sem valor realizado)
   abate?: boolean; // adiantamento: já foi pago ao funcionário — não entra no total
+  id?: string; // id do registro de origem (desembolso ou custo da obra)
+  origem?: "desembolso" | "custo" | "fixo";
+  local?: string | null; // onde foi comprado (só desembolso)
 };
 
 export type ObraConta = {

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { diaUTC, hojeSP } from "@/lib/datas";
 
 const createSchema = z.object({
   obraId: z.string().min(1),
@@ -10,7 +11,11 @@ const createSchema = z.object({
   item: z.string().min(1),
   categoria: z.string().min(1),
   valor: z.number().nonnegative(),
-  data: z.string().optional(),
+  data: z
+    .string()
+    .optional()
+    .refine((s) => s === undefined || !Number.isNaN(Date.parse(s)), "data inválida"),
+  local: z.string().max(120).optional().nullable(), // onde foi comprado (loja/fornecedor)
   funcionarioRefId: z.string().optional().nullable(),
 });
 
@@ -41,6 +46,8 @@ export async function POST(req: Request) {
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
+  const local = parsed.data.local?.trim();
+
   const desembolso = await prisma.desembolso.create({
     data: {
       obraId: parsed.data.obraId,
@@ -48,7 +55,9 @@ export async function POST(req: Request) {
       item: parsed.data.item,
       categoria: parsed.data.categoria,
       valor: parsed.data.valor,
-      data: parsed.data.data ? new Date(parsed.data.data) : undefined,
+      // sem data informada, vale o dia de hoje (antes ficava sem data e não entrava nos relatórios por mês)
+      data: parsed.data.data ? new Date(parsed.data.data) : diaUTC(hojeSP()),
+      local: local ? local : undefined,
       funcionarioRefId: parsed.data.funcionarioRefId ?? undefined,
     },
   });

@@ -37,6 +37,7 @@ export type PontoEntrada = {
 };
 
 export type CustoEntrada = {
+  id?: string;
   obraId: string;
   categoria: string;
   tipo: string;
@@ -47,6 +48,8 @@ export type CustoEntrada = {
 };
 
 export type DesembolsoEntrada = {
+  id?: string;
+  local?: string | null;
   obraId: string;
   pessoa: string;
   item: string;
@@ -197,6 +200,7 @@ export function agregar(inp: EntradaAgregar): ContasAPagar {
       categoria: "Fixo",
       pessoa: fx.ponto.nome,
       valor: fx.ponto.valorFixo,
+      origem: "fixo",
     });
     somaDia(primeiro, "contratos", fx.ponto.valorFixo);
   }
@@ -208,6 +212,8 @@ export function agregar(inp: EntradaAgregar): ContasAPagar {
     const realizado = c.valorRealizado;
     const valor = realizado ?? c.valorPrevisto;
     const item: ItemConta = {
+      id: c.id,
+      origem: "custo",
       data: c.data,
       descricao: c.descricao,
       categoria: c.tipo === "Indireto" ? `${c.categoria} (indireto)` : c.categoria,
@@ -230,6 +236,9 @@ export function agregar(inp: EntradaAgregar): ContasAPagar {
     if (!a) continue;
     const ehAdiantamento = d.categoria === "Adiantamento";
     a.obra.compras.itens.push({
+      id: d.id,
+      origem: "desembolso",
+      local: d.local ?? null,
       data: d.data,
       descricao: d.item,
       categoria: d.categoria,

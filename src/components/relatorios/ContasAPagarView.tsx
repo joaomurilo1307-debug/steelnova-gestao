@@ -4,10 +4,12 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatBRL, obraStatusLabel } from "@/lib/format";
 import type { ContasAPagar, DiaConta, ItemConta, ObraConta } from "@/lib/contasAPagarTipos";
+import { Tile, fmtDiaMes, mesAtual, rotuloMes, somaMes, useLargura } from "./comum";
 
 // Relatórios > Contas a pagar — custos do mês por obra: diárias, contratos (terceiros) e compras/notas.
 // Gráficos em SVG puro (o projeto não tem biblioteca de gráfico). Cores: slots 1–3 da paleta categórica
 // validada (azul, laranja, verde-água), sobre fundo branco; o texto usa as tintas do app, nunca a cor da série.
+// Os gráficos medem a largura do cartão e desenham em pixels reais (o texto não encolhe em tela estreita).
 
 const COR_DIARIAS = "#257de0";
 const COR_CONTRATOS = "#f47230";
@@ -25,27 +27,6 @@ const SERIES: { chave: SerieChave; nome: string; cor: string }[] = [
 ];
 
 // ---------- utilidades ----------
-
-function mesAtual(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function somaMes(mes: string, delta: number): string {
-  const [a, m] = mes.split("-").map(Number);
-  const d = new Date(Date.UTC(a, m - 1 + delta, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-function rotuloMes(mes: string): string {
-  const [a, m] = mes.split("-").map(Number);
-  const s = new Date(Date.UTC(a, m - 1, 1)).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-function fmtDiaMes(iso: string): string {
-  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-}
 
 function fmtDiaSemana(iso: string): string {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" });
@@ -137,38 +118,26 @@ function Legenda({ itens }: { itens: { nome: string; cor: string; linha?: boolea
   );
 }
 
-function Tile({ titulo, valor, sub, cor }: { titulo: string; valor: string; sub?: string; cor?: string }) {
-  return (
-    <div className="card p-4">
-      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-        {cor && <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: cor }} />}
-        {titulo}
-      </p>
-      <p className="mt-1 text-2xl font-bold text-fg">{valor}</p>
-      {sub && <p className="mt-0.5 text-xs text-neutral-500">{sub}</p>}
-    </div>
-  );
-}
-
 // ---------- gráfico 1: custo do mês por obra (barras empilhadas) ----------
 
 function BarrasPorObra({ obras }: { obras: ObraConta[] }) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const L = useLargura(wrapRef);
   const [dica, setDica] = useState<Dica | null>(null);
   const [foco, setFoco] = useState<string | null>(null);
 
-  const L = 720;
-  const ESQ = 190;
-  const DIR = 104;
+  const ESQ = Math.min(190, Math.max(96, Math.round(L * 0.34))); // área dos nomes das obras
+  const DIR = 100; // área do total escrito à direita da barra
   const TOPO = 6;
   const LINHA = 36;
   const ESPESSURA = 20;
   const EIXO = 30;
-  const largBarra = L - ESQ - DIR;
+  const largBarra = Math.max(60, L - ESQ - DIR);
   const maxTotal = Math.max(...obras.map((o) => o.total), 0);
-  const esc = escala(maxTotal, 4);
+  const esc = escala(maxTotal, largBarra < 200 ? 2 : largBarra < 320 ? 3 : 4);
   const altura = TOPO + obras.length * LINHA + EIXO;
   const xv = (v: number) => ESQ + (v / esc.topo) * largBarra;
+  const maxChars = Math.max(8, Math.floor((ESQ - 14) / 6.5));
 
   function abrir(cx: number, cy: number, o: ObraConta, nome: string, cor: string, valor: number) {
     const r = wrapRef.current?.getBoundingClientRect();
@@ -189,7 +158,14 @@ function BarrasPorObra({ obras }: { obras: ObraConta[] }) {
     <div>
       <Legenda itens={SERIES.map((s) => ({ nome: s.nome, cor: s.cor }))} />
       <div ref={wrapRef} className="relative">
-        <svg viewBox={`0 0 ${L} ${altura}`} className="w-full" role="img" aria-label="Custo do mês por obra, em barras empilhadas por categoria. Os mesmos valores estão na tabela abaixo.">
+        <svg
+          width={L}
+          height={altura}
+          viewBox={`0 0 ${L} ${altura}`}
+          className="block h-auto max-w-full"
+          role="img"
+          aria-label="Custo do mês por obra, em barras empilhadas por categoria. Os mesmos valores estão na tabela abaixo."
+        >
           {esc.marcas.map((t) => (
             <g key={t}>
               <line x1={xv(t)} x2={xv(t)} y1={TOPO} y2={TOPO + obras.length * LINHA} stroke={t === 0 ? BASE : GRADE} strokeWidth={1} />
@@ -214,7 +190,7 @@ function BarrasPorObra({ obras }: { obras: ObraConta[] }) {
             return (
               <g key={o.obraId}>
                 <text x={ESQ - 10} y={y0 + LINHA / 2} textAnchor="end" dominantBaseline="middle" fontSize={12} fill={TINTA}>
-                  {trunca(o.nome, 28)}
+                  {trunca(o.nome, maxChars)}
                 </text>
                 {segmentos.map(({ s, v, x0, x1, ultimo }) => {
                   const chave = `${o.obraId}:${s.chave}`;
@@ -271,7 +247,8 @@ function BarrasPorObra({ obras }: { obras: ObraConta[] }) {
 
 function AcumuladoNoMes({ porDia, mes }: { porDia: DiaConta[]; mes: string }) {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ i: number; w: number } | null>(null);
+  const W = useLargura(wrapRef);
+  const [pos, setPos] = useState<number | null>(null); // índice do dia sob o ponteiro/foco
 
   // mês corrente: só até hoje; mês passado: o mês inteiro
   const limite = mes === mesAtual() ? Math.min(new Date().getDate(), porDia.length) : porDia.length;
@@ -286,70 +263,68 @@ function AcumuladoNoMes({ porDia, mes }: { porDia: DiaConta[]; mes: string }) {
   });
   const n = pts.length;
   const maxY = n > 0 ? pts[n - 1].total : 0;
+  const temDados = maxY > 0;
 
-  if (!(maxY > 0)) {
-    return <p className="py-6 text-center text-sm text-neutral-500">Nenhum lançamento neste mês até agora.</p>;
-  }
-
-  const W = 720;
   const H = 250;
-  const ML = 70;
-  const MR = 92;
+  const ML = 68;
+  const MR = 72;
   const MT = 14;
   const MB = 30;
-  const plotW = W - ML - MR;
+  const plotW = Math.max(60, W - ML - MR);
   const plotH = H - MT - MB;
   const esc = escala(maxY, 4);
   const px = (i: number) => (n === 1 ? ML + plotW / 2 : ML + (i / (n - 1)) * plotW);
   const py = (v: number) => MT + plotH - (v / esc.topo) * plotH;
   const pontosLinha = (campo: "diarias" | "total") => pts.map((p, i) => `${px(i).toFixed(1)},${py(p[campo]).toFixed(1)}`).join(" ");
 
-  const passoX = n <= 10 ? 1 : n <= 20 ? 2 : 5;
-  const marcasX = pts.map((_, i) => i).filter((i) => i % passoX === 0 || i === n - 1);
-
-  const yTotal = py(pts[n - 1].total);
-  const yDiarias = py(pts[n - 1].diarias);
-  const yRotuloTotal = Math.min(yTotal, yDiarias - 14); // evita o rótulo "Total" cair em cima do "Diárias"
-
-  function larguraAtual(): number {
-    return wrapRef.current?.getBoundingClientRect().width ?? W;
+  // marcas do eixo dos dias: sem encostar umas nas outras (≥ ~30 px entre elas) e sempre com o último dia
+  const pxPorDia = n > 1 ? plotW / (n - 1) : plotW;
+  const minPasso = Math.ceil(30 / pxPorDia);
+  const passoX = [1, 2, 5, 7, 10, 15].find((p) => p >= minPasso) ?? 15;
+  const marcasX: number[] = [];
+  for (let i = 0; i < n; i += passoX) marcasX.push(i);
+  if (n > 0 && marcasX[marcasX.length - 1] !== n - 1) {
+    if (marcasX.length > 0 && (n - 1 - marcasX[marcasX.length - 1]) * pxPorDia < 26) marcasX.pop();
+    marcasX.push(n - 1);
   }
+
+  const yTotal = temDados ? py(pts[n - 1].total) : 0;
+  const yDiarias = temDados ? py(pts[n - 1].diarias) : 0;
+  const yRotuloTotal = Math.min(yTotal, yDiarias - 14); // evita o rótulo "Total" cair em cima do "Diárias"
 
   function indiceDe(clientX: number): number {
     const r = wrapRef.current?.getBoundingClientRect();
     if (!r || n === 1) return 0;
-    const sx = ((clientX - r.left) / r.width) * W;
-    return Math.max(0, Math.min(n - 1, Math.round(((sx - ML) / plotW) * (n - 1))));
+    return Math.max(0, Math.min(n - 1, Math.round(((clientX - r.left - ML) / plotW) * (n - 1))));
   }
 
   function aoTeclar(e: React.KeyboardEvent<HTMLDivElement>) {
-    const atual = pos ? Math.min(pos.i, n - 1) : n - 1;
-    const w = larguraAtual();
+    const atual = pos !== null ? Math.min(pos, n - 1) : n - 1;
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      setPos({ i: Math.max(0, atual - 1), w });
+      setPos(Math.max(0, atual - 1));
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      setPos({ i: Math.min(n - 1, atual + 1), w });
+      setPos(Math.min(n - 1, atual + 1));
     } else if (e.key === "Home") {
       e.preventDefault();
-      setPos({ i: 0, w });
+      setPos(0);
     } else if (e.key === "End") {
       e.preventDefault();
-      setPos({ i: n - 1, w });
+      setPos(n - 1);
     } else if (e.key === "Escape") {
       setPos(null);
     }
   }
 
-  const sel = pos ? Math.min(pos.i, n - 1) : null;
+  const sel = pos !== null ? Math.min(pos, n - 1) : null;
   const pSel = sel !== null ? pts[sel] : null;
   const dica: Dica | null =
-    pos && pSel && sel !== null
+    sel !== null && pSel
       ? {
-          x: (px(sel) / W) * pos.w,
-          y: (py(pSel.total) / H) * ((pos.w * H) / W),
-          w: pos.w,
+          x: px(sel),
+          y: py(pSel.total),
+          w: W,
           titulo: fmtDiaSemana(pSel.dia),
           linhas: [
             { cor: COR_DIARIAS, nome: "Diárias acumuladas", valor: formatBRL(pSel.diarias) },
@@ -361,75 +336,81 @@ function AcumuladoNoMes({ porDia, mes }: { porDia: DiaConta[]; mes: string }) {
 
   return (
     <div>
-      <Legenda
-        itens={[
-          { nome: "Diárias acumuladas", cor: COR_DIARIAS, linha: true },
-          { nome: "Total acumulado (diárias + contratos + compras)", cor: TINTA, linha: true },
-        ]}
-      />
+      {temDados && (
+        <Legenda
+          itens={[
+            { nome: "Diárias acumuladas", cor: COR_DIARIAS, linha: true },
+            { nome: "Total acumulado (diárias + contratos + compras)", cor: TINTA, linha: true },
+          ]}
+        />
+      )}
       <div
         ref={wrapRef}
         className="relative outline-none"
-        tabIndex={0}
-        role="group"
-        aria-label="Acumulado no mês. Use as setas para percorrer os dias. Os valores do mês estão na tabela abaixo."
-        onKeyDown={aoTeclar}
-        onFocus={() => setPos({ i: n - 1, w: larguraAtual() })}
-        onBlur={() => setPos(null)}
+        tabIndex={temDados ? 0 : undefined}
+        role={temDados ? "group" : undefined}
+        aria-label={temDados ? "Acumulado no mês. Use as setas para percorrer os dias. Os valores do mês estão na tabela abaixo." : undefined}
+        onKeyDown={temDados ? aoTeclar : undefined}
+        onFocus={temDados ? () => setPos(n - 1) : undefined}
+        onBlur={temDados ? () => setPos(null) : undefined}
       >
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full">
-          {esc.marcas.map((t) => (
-            <g key={t}>
-              <line x1={ML} x2={ML + plotW} y1={py(t)} y2={py(t)} stroke={t === 0 ? BASE : GRADE} strokeWidth={1} />
-              <text x={ML - 8} y={py(t)} textAnchor="end" dominantBaseline="middle" fontSize={11} fill={TINTA_2}>
-                {rotuloEixo(t)}
+        {!temDados ? (
+          <p className="py-6 text-center text-sm text-neutral-500">Nenhum lançamento neste mês até agora.</p>
+        ) : (
+          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block h-auto max-w-full">
+            {esc.marcas.map((t) => (
+              <g key={t}>
+                <line x1={ML} x2={ML + plotW} y1={py(t)} y2={py(t)} stroke={t === 0 ? BASE : GRADE} strokeWidth={1} />
+                <text x={ML - 8} y={py(t)} textAnchor="end" dominantBaseline="middle" fontSize={11} fill={TINTA_2}>
+                  {rotuloEixo(t)}
+                </text>
+              </g>
+            ))}
+            {marcasX.map((i) => (
+              <text key={i} x={px(i)} y={H - 10} textAnchor="middle" fontSize={11} fill={TINTA_2}>
+                {Number(pts[i].dia.slice(8, 10))}
               </text>
-            </g>
-          ))}
-          {marcasX.map((i) => (
-            <text key={i} x={px(i)} y={H - 10} textAnchor="middle" fontSize={11} fill={TINTA_2}>
-              {Number(pts[i].dia.slice(8, 10))}
+            ))}
+
+            {sel !== null && <line x1={px(sel)} x2={px(sel)} y1={MT} y2={MT + plotH} stroke={BASE} strokeWidth={1} />}
+
+            <polyline points={pontosLinha("total")} fill="none" stroke={TINTA} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            <polyline points={pontosLinha("diarias")} fill="none" stroke={COR_DIARIAS} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+
+            {/* pontas das linhas: marcador de 8 px com anel de 2 px na cor da superfície */}
+            <circle cx={px(n - 1)} cy={yTotal} r={6} fill="#ffffff" />
+            <circle cx={px(n - 1)} cy={yTotal} r={4} fill={TINTA} />
+            <circle cx={px(n - 1)} cy={yDiarias} r={6} fill="#ffffff" />
+            <circle cx={px(n - 1)} cy={yDiarias} r={4} fill={COR_DIARIAS} />
+            <text x={px(n - 1) + 12} y={yRotuloTotal} dominantBaseline="middle" fontSize={12} fill={TINTA_2}>
+              Total
             </text>
-          ))}
+            <text x={px(n - 1) + 12} y={yDiarias} dominantBaseline="middle" fontSize={12} fill={TINTA_2}>
+              Diárias
+            </text>
 
-          {sel !== null && <line x1={px(sel)} x2={px(sel)} y1={MT} y2={MT + plotH} stroke={BASE} strokeWidth={1} />}
+            {sel !== null && pSel && (
+              <g>
+                <circle cx={px(sel)} cy={py(pSel.total)} r={6} fill="#ffffff" />
+                <circle cx={px(sel)} cy={py(pSel.total)} r={4} fill={TINTA} />
+                <circle cx={px(sel)} cy={py(pSel.diarias)} r={6} fill="#ffffff" />
+                <circle cx={px(sel)} cy={py(pSel.diarias)} r={4} fill={COR_DIARIAS} />
+              </g>
+            )}
 
-          <polyline points={pontosLinha("total")} fill="none" stroke={TINTA} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          <polyline points={pontosLinha("diarias")} fill="none" stroke={COR_DIARIAS} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-
-          {/* pontas das linhas: marcador de 8 px com anel de 2 px na cor da superfície */}
-          <circle cx={px(n - 1)} cy={yTotal} r={6} fill="#ffffff" />
-          <circle cx={px(n - 1)} cy={yTotal} r={4} fill={TINTA} />
-          <circle cx={px(n - 1)} cy={yDiarias} r={6} fill="#ffffff" />
-          <circle cx={px(n - 1)} cy={yDiarias} r={4} fill={COR_DIARIAS} />
-          <text x={px(n - 1) + 12} y={yRotuloTotal} dominantBaseline="middle" fontSize={12} fill={TINTA_2}>
-            Total
-          </text>
-          <text x={px(n - 1) + 12} y={yDiarias} dominantBaseline="middle" fontSize={12} fill={TINTA_2}>
-            Diárias
-          </text>
-
-          {sel !== null && pSel && (
-            <g>
-              <circle cx={px(sel)} cy={py(pSel.total)} r={6} fill="#ffffff" />
-              <circle cx={px(sel)} cy={py(pSel.total)} r={4} fill={TINTA} />
-              <circle cx={px(sel)} cy={py(pSel.diarias)} r={6} fill="#ffffff" />
-              <circle cx={px(sel)} cy={py(pSel.diarias)} r={4} fill={COR_DIARIAS} />
-            </g>
-          )}
-
-          {/* área sensível ao ponteiro: pega o dia mais próximo */}
-          <rect
-            x={ML}
-            y={MT}
-            width={plotW}
-            height={plotH}
-            fill="transparent"
-            onPointerMove={(e) => setPos({ i: indiceDe(e.clientX), w: larguraAtual() })}
-            onPointerDown={(e) => setPos({ i: indiceDe(e.clientX), w: larguraAtual() })}
-            onPointerLeave={() => setPos(null)}
-          />
-        </svg>
+            {/* área sensível ao ponteiro: pega o dia mais próximo */}
+            <rect
+              x={ML}
+              y={MT}
+              width={plotW}
+              height={plotH}
+              fill="transparent"
+              onPointerMove={(e) => setPos(indiceDe(e.clientX))}
+              onPointerDown={(e) => setPos(indiceDe(e.clientX))}
+              onPointerLeave={() => setPos(null)}
+            />
+          </svg>
+        )}
         {dica && <DicaBox dica={dica} />}
       </div>
     </div>
@@ -555,12 +536,12 @@ export default function ContasAPagarView() {
             </div>
           ) : (
             <>
-              <div className="mb-6 grid gap-6 lg:grid-cols-2">
-                <div className="card p-4">
+              <div className="mb-6 grid gap-6 xl:grid-cols-2">
+                <div className="card min-w-0 p-4">
                   <h3 className="mb-3 text-sm font-semibold text-fg">Acumulado no mês</h3>
                   <AcumuladoNoMes porDia={dados.porDia} mes={dados.mes} />
                 </div>
-                <div className="card p-4">
+                <div className="card min-w-0 p-4">
                   <h3 className="mb-3 text-sm font-semibold text-fg">Custo do mês por obra</h3>
                   {dados.obras.length >= 2 ? (
                     <BarrasPorObra obras={dados.obras} />
