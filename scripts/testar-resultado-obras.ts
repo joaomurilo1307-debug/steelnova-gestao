@@ -5,7 +5,7 @@ import type { CustoEntrada, DesembolsoEntrada, PontoEntrada } from "../src/lib/c
 import { calcularResultadoObras } from "../src/lib/resultadoObrasCalc";
 import type { EntradaResultadoObras } from "../src/lib/resultadoObrasCalc";
 
-function perto(a: number, b: number, msg: string, eps = 0.005) {
+function perto(a: number, b: number, msg = "valor", eps = 0.005) {
   assert.ok(Math.abs(a - b) < eps, `${msg}: esperado ${b}, veio ${a}`);
 }
 
