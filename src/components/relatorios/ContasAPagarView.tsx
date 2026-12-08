@@ -517,7 +517,7 @@ export default function ContasAPagarView() {
         <div className={`transition-opacity ${carregando ? "opacity-60" : ""}`}>
           <h2 className="mb-3 text-sm font-semibold text-fg">{rotuloMes(dados.mes)}</h2>
 
-          <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Tile titulo="Total do mês" valor={formatBRL(t.total)} sub={`${dados.obras.length} ${dados.obras.length === 1 ? "obra" : "obras"} com custo`} />
             <Tile
               titulo="Diárias acumuladas"

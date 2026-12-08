@@ -59,8 +59,9 @@ export default function CaixaPrevisaoView() {
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     setErroForm(null);
-    const valor = Number(String(form.valor).replace(",", "."));
-    if (!Number.isFinite(valor) || valor < 0) return setErroForm("Informe o valor do caixa (zero ou mais).");
+    const texto = String(form.valor).trim();
+    const valor = Number(texto.replace(",", "."));
+    if (texto === "" || !Number.isFinite(valor) || valor < 0) return setErroForm("Informe o valor do caixa (zero ou mais).");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(form.data)) return setErroForm("Informe a data do saldo.");
 
     setSalvando(true);
@@ -93,7 +94,7 @@ export default function CaixaPrevisaoView() {
 
       {dados && t && (
         <div className={`transition-opacity ${carregando ? "opacity-60" : ""}`}>
-          <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Tile
               titulo="Caixa hoje"
               valor={dados.caixa ? formatBRL(dados.caixa.valor) : "—"}
