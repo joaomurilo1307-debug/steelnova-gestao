@@ -45,6 +45,7 @@ export type CustoEntrada = {
   valorPrevisto: number;
   valorRealizado: number | null;
   data: string; // yyyy-mm-dd
+  pessoa?: string | null; // quem pagou do bolso (dono do reembolso); vazio = sem dono
 };
 
 export type DesembolsoEntrada = {
@@ -217,7 +218,7 @@ export function agregar(inp: EntradaAgregar): ContasAPagar {
       data: c.data,
       descricao: c.descricao,
       categoria: c.tipo === "Indireto" ? `${c.categoria} (indireto)` : c.categoria,
-      pessoa: null,
+      pessoa: c.pessoa?.trim() ? c.pessoa.trim() : null,
       valor,
       previsto: realizado == null,
     };

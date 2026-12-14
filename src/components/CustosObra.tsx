@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import { formatBRL } from "@/lib/format";
 
 type Custo = {
@@ -11,10 +12,11 @@ type Custo = {
   valorPrevisto: string;
   valorRealizado: string | null;
   data: string;
+  pessoa?: string | null; // quem pagou do bolso (dono do reembolso)
 };
 type Funcionario = { id: string; nome: string; regime: string; diariaPadrao: string | null; valorFixo: string | null };
 type Ponto = { id: string; entrada: string; saida: string; funcionario: Funcionario };
-type Desembolso = { id: string; categoria: string; valor: string };
+type Desembolso = { id: string; categoria: string; valor: string; pessoa?: string | null };
 type Material = { id: string; nome: string; quantidadePrevista: string; custoUnitario: string | null; fornecidoPeloCliente: boolean };
 
 const CATEGORIAS = ["Material", "Insumos", "Mão de obra", "Equipamento", "Terceiros", "Administrativo", "Imprevisto", "Outros"];
@@ -35,12 +37,16 @@ export default function CustosObra({ obraId }: { obraId: string }) {
   const [materiais, setMateriais] = useState<Material[]>([]);
   const [horasPorDiaria, setHorasPorDiaria] = useState(8);
   const [diariaPadrao, setDiariaPadrao] = useState(150);
+  const { data: sessao } = useSession();
+  const somenteLeitura = (sessao?.user as any)?.role === "VISUALIZADOR";
+  const [erroDono, setErroDono] = useState<string | null>(null);
   const [form, setForm] = useState({
     categoria: CATEGORIAS[0],
     tipo: "Direto",
     descricao: "",
     valorPrevisto: "",
     valorRealizado: "",
+    pessoa: "",
     data: new Date().toISOString().slice(0, 10),
   });
 
@@ -82,6 +88,7 @@ export default function CustosObra({ obraId }: { obraId: string }) {
         valorPrevisto: Number(form.valorPrevisto),
         valorRealizado: form.valorRealizado ? Number(form.valorRealizado) : undefined,
         data: form.data,
+        pessoa: form.pessoa.trim() || undefined,
       }),
     });
     if (res.ok) {
@@ -89,6 +96,29 @@ export default function CustosObra({ obraId }: { obraId: string }) {
       load();
     }
   }
+
+  // Dono do reembolso (quem pagou do bolso): salva ao sair do campo; vazio = sem dono.
+  async function salvarDono(c: Custo, valor: string) {
+    const novo = valor.trim();
+    if (novo === (c.pessoa ?? "").trim()) return;
+    setErroDono(null);
+    const res = await fetch(`/api/custos/${c.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pessoa: novo ? novo : null }),
+    });
+    if (!res.ok) {
+      setErroDono(res.status === 403 ? "Seu usuário só pode consultar (sem permissão para alterar)." : `Não foi possível salvar o dono (erro ${res.status}).`);
+    }
+    load();
+  }
+
+  // Sugestões do campo "Pago por": Empresa + quem já pagou algo nesta obra.
+  const nomesPessoas = Array.from(
+    new Set(
+      ["Empresa", ...custos.map((c) => c.pessoa ?? ""), ...desembolsos.map((d) => d.pessoa ?? "")].map((n) => n.trim()).filter((n) => n !== "")
+    )
+  );
 
   // ---- Consolidação: soma as outras abas + os lançamentos avulsos ----
   // Mão de obra (aba Diárias / ponto): horas × taxa horária, ou valor fixo.
@@ -214,6 +244,17 @@ export default function CustosObra({ obraId }: { obraId: string }) {
           />
         </div>
         <div>
+          <label className="mb-1 block text-xs text-neutral-500">Pago por (opcional)</label>
+          <input
+            list="pessoas-custos"
+            value={form.pessoa}
+            onChange={(e) => setForm({ ...form, pessoa: e.target.value })}
+            maxLength={80}
+            placeholder="quem pagou do bolso"
+            className="w-40 pill-field px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
           <label className="mb-1 block text-xs text-neutral-500">Data</label>
           <input
             type="date"
@@ -227,6 +268,13 @@ export default function CustosObra({ obraId }: { obraId: string }) {
         </button>
       </form>
 
+      <datalist id="pessoas-custos">
+        {nomesPessoas.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+      {erroDono && <p className="mb-3 text-sm text-red-700">{erroDono}</p>}
+
       <div className="overflow-x-auto card">
         <table className="w-full text-sm">
           <thead className="text-left text-neutral-600">
@@ -237,6 +285,7 @@ export default function CustosObra({ obraId }: { obraId: string }) {
               <th className="sticky top-0 z-20 border-b border-ink-800 bg-ink-900 th-label">Descrição</th>
               <th className="sticky top-0 z-20 border-b border-ink-800 bg-ink-900 th-label">Previsto</th>
               <th className="sticky top-0 z-20 border-b border-ink-800 bg-ink-900 th-label">Realizado</th>
+              <th className="sticky top-0 z-20 border-b border-ink-800 bg-ink-900 th-label">Pago por</th>
             </tr>
           </thead>
           <tbody>
@@ -254,11 +303,23 @@ export default function CustosObra({ obraId }: { obraId: string }) {
                 <td className="px-4 py-3 text-neutral-600">
                   {c.valorRealizado ? formatBRL(Number(c.valorRealizado)) : "—"}
                 </td>
+                <td className="px-4 py-3">
+                  <input
+                    key={`${c.id}-${c.pessoa ?? ""}`}
+                    list="pessoas-custos"
+                    defaultValue={c.pessoa ?? ""}
+                    onBlur={(e) => void salvarDono(c, e.target.value)}
+                    disabled={somenteLeitura}
+                    maxLength={80}
+                    placeholder="sem dono"
+                    className="w-32 pill-field px-2 py-1 text-sm"
+                  />
+                </td>
               </tr>
             ))}
             {custos.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-neutral-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-neutral-500">
                   Nenhum custo avulso lançado. O total acima já soma mão de obra, materiais e desembolsos das outras abas.
                 </td>
               </tr>
