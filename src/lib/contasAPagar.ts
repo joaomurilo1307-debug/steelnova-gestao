@@ -83,6 +83,7 @@ export async function calcularContasAPagar(ano: number, mes: number, descontaAlm
       valorPrevisto: Number(c.valorPrevisto),
       valorRealizado: c.valorRealizado != null ? Number(c.valorRealizado) : null,
       data: iso(c.data),
+      pessoa: c.pessoa,
     })),
     desembolsos: desembolsos.flatMap((d) =>
       d.data

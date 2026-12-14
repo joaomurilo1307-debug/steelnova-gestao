@@ -12,6 +12,7 @@ const createCustoSchema = z.object({
   valorPrevisto: z.number().nonnegative(),
   valorRealizado: z.number().nonnegative().optional(),
   data: z.string(),
+  pessoa: z.string().max(80).optional().nullable(), // quem pagou do bolso (dono do reembolso)
 });
 
 export async function GET(req: Request) {
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
       valorPrevisto: parsed.data.valorPrevisto,
       valorRealizado: parsed.data.valorRealizado,
       data: new Date(parsed.data.data),
+      pessoa: parsed.data.pessoa?.trim() ? parsed.data.pessoa.trim() : undefined,
     },
   });
 

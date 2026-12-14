@@ -551,6 +551,7 @@ model CustoLancamento {
   valorPrevisto   Decimal  @db.Decimal(14, 2)
   valorRealizado  Decimal? @db.Decimal(14, 2)
   data            DateTime
+  pessoa          String?  // quem pagou do próprio bolso (dono do reembolso); vazio = sem dono
   createdAt       DateTime @default(now())
 
   obra Obra @relation(fields: [obraId], references: [id], onDelete: Cascade)
